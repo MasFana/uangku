@@ -30,6 +30,14 @@ describe('Pure Route Guard Logic', () => {
 			expect(isPublicRoute('/api/auth/callback')).toBe(true);
 		});
 
+		it('allows the client session endpoint as public', () => {
+			// Layout memakainya untuk identitas akun; jawabannya hanya id, nama, email
+			// milik pemanggil sendiri, dan `null` saat belum masuk.
+			expect(isPublicRoute('/api/session')).toBe(true);
+			expect(isPublicRoute('/api/session/')).toBe(true);
+			expect(isPublicRoute('/api/sessions')).toBe(false);
+		});
+
 		it('protects core app routes', () => {
 			expect(isPublicRoute('/')).toBe(false);
 			expect(isPublicRoute('/wallets')).toBe(false);
@@ -40,7 +48,7 @@ describe('Pure Route Guard Logic', () => {
 		});
 
 		it('protects non-auth API routes', () => {
-			// Per spec: only /api/auth/ is public, other /api/* routes must be protected
+			// Per spec: only /api/auth/ and /api/session are public, other /api/* routes must be protected
 			expect(isPublicRoute('/api/transactions')).toBe(false);
 			expect(isPublicRoute('/api/wallets')).toBe(false);
 			expect(isPublicRoute('/api/export')).toBe(false);

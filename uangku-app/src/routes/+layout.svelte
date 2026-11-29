@@ -5,6 +5,7 @@
 	import Logo from '../lib/components/Logo.svelte';
 	import ThemeToggle from '../lib/components/ThemeToggle.svelte';
 	import { syncEngine } from '$lib/client/sync/engine.svelte';
+	import { refreshSession } from '$lib/client/session';
 	import {
 		SITE_NAME,
 		SITE_TITLE,
@@ -29,6 +30,11 @@
 		const userId = page.data.user?.id ?? null;
 		if (userId) void syncEngine.init(userId);
 		else syncEngine.dispose();
+	});
+	// Sesi bisa berubah di tab atau perangkat lain: segarkan setelah aplikasi tampil,
+	// jadi jaringan tidak menahan boot. Muat data rute diulang hanya bila isinya beda.
+	$effect(() => {
+		void refreshSession();
 	});
 
 	// Check if current route is an auth page (login/register) to simplify shell

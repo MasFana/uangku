@@ -1,10 +1,9 @@
-import type { PageServerLoad } from './$types';
+import type { PageLoad } from './$types';
 import { safeRedirectPath } from '$lib/shared/safe-redirect';
 
 /**
- * Reasons Better-Auth sends back on `/login?error=...` when a Google sign-in
- * cannot continue. Only the first one can be fixed by the person: the email is
- * already an email-and-password account, and linking happens while signed in.
+ * Alasan Better-Auth mengirim `/login?error=...` saat masuk dengan Google tidak bisa
+ * dilanjutkan. Hanya yang pertama bisa diperbaiki sendiri oleh pemilik akun.
  */
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 	account_not_linked:
@@ -16,7 +15,12 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 	unable_to_link_account: 'Google tidak bisa dihubungkan sekarang. Coba lagi.'
 };
 
-export const load: PageServerLoad = async ({ url }) => {
+/**
+ * Dibaca di klien, bukan di server: halaman masuk harus tetap bisa dibuka tanpa
+ * jaringan (misalnya setelah keluar saat offline), dan semua nilainya datang dari
+ * query string. `googleEnabled` menyusul dari data layout.
+ */
+export const load: PageLoad = async ({ url }) => {
 	const error = url.searchParams.get('error');
 	return {
 		redirectTo: safeRedirectPath(url.searchParams.get('redirectTo')),

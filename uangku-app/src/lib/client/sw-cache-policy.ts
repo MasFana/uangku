@@ -56,7 +56,8 @@ export function routeRequest(request: SwRequestShape, config: SwCachePolicyConfi
 	// `/api/*` runs worker-first and must never be answered by a cached shell.
 	if (pathname === '/api' || pathname.startsWith('/api/')) return 'network-only';
 
-	// `__data.json` answers are `private, no-store`.
+	// `__data.json` answers are `private, no-store`. Data rute kini datang dari salinan
+	// sesi di perangkat, jadi offline tidak pernah butuh permintaan ini.
 	if (pathname === '/__data.json' || pathname.endsWith('/__data.json')) return 'network-only';
 
 	// A hard reload offline must boot the app shell, so navigations get a timeout

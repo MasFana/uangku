@@ -1,7 +1,8 @@
 import type { Actions } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 
-// No `load`: the account is delivered by `+layout.server.ts`, so navigating here costs
+// No `load`: the account is delivered by the client session copy (`$lib/client/session`),
+// so navigating here costs
 // zero data requests. Only the account actions need the server.
 export const actions: Actions = {
 	logout: async (event) => {

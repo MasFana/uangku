@@ -20,8 +20,11 @@ export function isPublicRoute(pathname: string): boolean {
 		return true;
 	}
 
-	// Hanya endpoint auth yang publik. Endpoint /api/* lain wajib lewat sesi.
+	// Hanya endpoint auth dan endpoint sesi klien yang publik. Endpoint /api/* lain wajib lewat sesi.
 	if (path === '/api/auth' || path.startsWith('/api/auth/')) {
+		return true;
+	}
+	if (path === '/api/session') {
 		return true;
 	}
 
