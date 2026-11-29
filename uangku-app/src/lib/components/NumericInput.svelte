@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatRupiah } from '$lib/utils';
+	import { MAX_AMOUNT_IDR } from '$lib/shared/sync-contract';
 	import Input from './Input.svelte';
 
 	interface Props {
@@ -11,6 +12,8 @@
 		placeholder?: string;
 		required?: boolean;
 		disabled?: boolean;
+		/** Upper bound on the entered value; defaults to the server's IDR limit. */
+		max?: number;
 		class?: string;
 	}
 
@@ -23,6 +26,7 @@
 		placeholder = '0',
 		required = false,
 		disabled = false,
+		max = MAX_AMOUNT_IDR,
 		class: className
 	}: Props = $props();
 
@@ -33,7 +37,8 @@
 		const target = e.target as HTMLInputElement;
 		// Keep only numeric characters
 		const rawDigits = target.value.replace(/\D/g, '');
-		const num = rawDigits ? parseInt(rawDigits, 10) : 0;
+		// Cap before formatting: parseInt of a huge digit string can reach Infinity.
+		const num = rawDigits ? Math.min(parseInt(rawDigits, 10), max) : 0;
 		value = num;
 		displayValue = rawDigits ? num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
 	}

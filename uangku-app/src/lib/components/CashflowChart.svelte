@@ -196,6 +196,9 @@
 	const labelCapacity = $derived(Math.max(1, Math.floor(svgWidth / 38)));
 	/** Jangan menggambar label lebih rapat dari ini supaya tidak bertumpuk. */
 	const labelStep = $derived(Math.max(1, Math.ceil(data.length / labelCapacity)));
+	const lastRegularIndex = $derived(
+		data.length > 0 ? Math.floor((data.length - 1) / labelStep) * labelStep : 0
+	);
 
 	/** Titik yang berisi hari ini (waktu Jakarta): acuan posisi geser awal. */
 	const todayIndex = $derived.by(() => {
@@ -213,17 +216,35 @@
 	});
 
 	/**
-	 * Geser awal: titik terdekat dengan hari ini diletakkan di tengah wadah.
+	 * Titik fokus awal: hari ini bila punya data; jika kosong atau tidak ada di rentang,
+	 * titik terakhir yang punya pemasukan/pengeluaran (fallback ke hari ini bila semua nol).
+	 */
+	const initialFocusIndex = $derived.by(() => {
+		if (data.length === 0) return null;
+		if (todayIndex !== null && todayIndex >= 0) {
+			const todayItem = data[todayIndex];
+			if (todayItem && (todayItem.income > 0 || todayItem.expense > 0)) {
+				return todayIndex;
+			}
+		}
+		for (let i = data.length - 1; i >= 0; i -= 1) {
+			if (data[i].income > 0 || data[i].expense > 0) return i;
+		}
+		return todayIndex !== null && todayIndex >= 0 ? todayIndex : null;
+	});
+
+	/**
+	 * Geser awal: titik fokus awal diletakkan di tengah wadah.
 	 *
 	 * Sekali per kombinasi data + lebar wadah, supaya geseran manual user tidak ditarik balik.
 	 */
 	let centeredKey = $state('');
 	$effect(() => {
-		const key = `${data.length}|${granularity}|${slotWidth}|${Math.round(hostWidth)}`;
+		const key = `${data.length}|${granularity}|${slotWidth}|${Math.round(hostWidth)}|${initialFocusIndex ?? 'none'}`;
 		if (!hostEl || !scrolls || hostWidth === 0 || key === centeredKey) return;
 		centeredKey = key;
-		if (todayIndex === null || todayIndex < 0) return;
-		const center = svgLeft + LEFT_GUTTER + todayIndex * slotWidth + slotWidth / 2;
+		if (initialFocusIndex === null || initialFocusIndex < 0) return;
+		const center = svgLeft + LEFT_GUTTER + initialFocusIndex * slotWidth + slotWidth / 2;
 		hostEl.scrollLeft = Math.max(0, center - hostWidth / 2);
 		readScroll();
 	});
@@ -237,9 +258,11 @@
 
 	/** Klik di luar grafik menutup nilai; Escape juga menutupnya. */
 	let plotEl: HTMLDivElement | undefined = $state();
+	/** Baris tautan di luar plot: jangan sampai pointerdown di sana menghapus pilihan. */
+	let actionsEl: HTMLDivElement | undefined = $state();
 	$effect(() => {
 		const onDown = (event: PointerEvent) => {
-			if (plotEl?.contains(event.target as Node)) return;
+			if (plotEl?.contains(event.target as Node) || actionsEl?.contains(event.target as Node)) return;
 			clearPick();
 		};
 		document.addEventListener('pointerdown', onDown);
@@ -331,10 +354,10 @@
 	</div>
 
 	<!-- Baris skala: tetap, tidak ikut tergeser bersama batang -->
-	<div class="flex items-baseline justify-between gap-2 text-[10px] font-bold text-content-muted">
+	<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[10px] font-bold text-content-muted">
 		<span class="truncate">maks {formatRupiah(maxValue)}</span>
 		{#if scrolls}
-			<span class="shrink-0 whitespace-nowrap">{data.length} titik · geser →</span>
+			<span class="shrink-0 whitespace-nowrap">{data.length} titik · geser ke samping</span>
 		{/if}
 	</div>
 
@@ -399,7 +422,7 @@
 						{@const expenseHeight = item.expense > 0 ? Math.max(2, (item.expense / maxValue) * chartAreaHeight) : 0}
 						{@const incomeY = plotBottom - incomeHeight}
 						{@const expenseY = plotBottom - expenseHeight}
-						{@const showLabel = i % labelStep === 0 || i === data.length - 1}
+						{@const showLabel = i % labelStep === 0 || (i === data.length - 1 && (i - lastRegularIndex) * slotWidth >= 38)}
 
 						<!-- Satu titik: area tekan selebar slot, batang, label, dan fokus keyboard. -->
 						<g
@@ -538,7 +561,7 @@
 	</div>
 
 	<!-- Baris tetap di bawah grafik: tautan 44px, tidak pernah mengubah tinggi kartu. -->
-	<div class="flex min-h-[44px] items-center border-t-2 border-border/10 pt-1">
+	<div class="flex min-h-[44px] items-center border-t-2 border-border/10 pt-1" bind:this={actionsEl}>
 		{#if detail?.href}
 			<a
 				href={detail.href}
@@ -557,7 +580,7 @@
 
 	<!-- Legend -->
 	<div
-		class="flex items-center justify-center gap-6 border-t-2 border-border/10 pt-2 text-xs font-bold"
+		class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t-2 border-border/10 pt-2 text-xs font-bold"
 	>
 		<div class="flex items-center gap-2 whitespace-nowrap">
 			<span class="w-3.5 h-3.5 rounded-xs bg-income border-2 border-border"></span>

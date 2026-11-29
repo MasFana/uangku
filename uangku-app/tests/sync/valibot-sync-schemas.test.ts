@@ -8,6 +8,12 @@ import {
 	SyncMutationEnvelopeSchema,
 	parseSyncMutation
 } from '../../src/lib/server/validation';
+import {
+	MAX_AMOUNT_IDR,
+	MAX_WALLET_NAME_LENGTH,
+	MAX_CATEGORY_NAME_LENGTH,
+	MAX_NOTE_LENGTH
+} from '../../src/lib/shared/sync-contract';
 
 describe('SyncWalletUpsertSchema', () => {
 	it('accepts a valid wallet upsert', () => {
@@ -341,5 +347,65 @@ describe('parseSyncMutation', () => {
 	it('returns null for a malformed envelope', () => {
 		expect(parseSyncMutation({ entityId: 'w1', table: 'wallets', op: 'UPSERT', hlc: '' })).toBeNull();
 		expect(parseSyncMutation('nope')).toBeNull();
+	});
+});
+
+describe('shared field limits', () => {
+	it('pins the exported limit values', () => {
+		expect(MAX_WALLET_NAME_LENGTH).toBe(50);
+		expect(MAX_CATEGORY_NAME_LENGTH).toBe(50);
+		expect(MAX_NOTE_LENGTH).toBe(200);
+		expect(MAX_AMOUNT_IDR).toBe(1_000_000_000_000);
+	});
+
+	const wallet = (name: string, initialBalance: number) => ({
+		id: 'w1',
+		name,
+		type: 'cash',
+		initialBalance
+	});
+	const category = (name: string) => ({ id: 'c1', name, kind: 'expense' });
+	const tx = (over: Record<string, unknown>) => ({
+		id: 'tx1',
+		walletId: 'w1',
+		type: 'expense',
+		amount: 0,
+		occurredAt: '2026-11-12T10:00:00.000Z',
+		...over
+	});
+
+	it('accepts MAX_AMOUNT_IDR and rejects MAX_AMOUNT_IDR + 1', () => {
+		expect(v.safeParse(SyncTransactionUpsertSchema, tx({ amount: MAX_AMOUNT_IDR })).success).toBe(true);
+		expect(v.safeParse(SyncTransactionUpsertSchema, tx({ amount: MAX_AMOUNT_IDR + 1 })).success).toBe(
+			false
+		);
+		expect(v.safeParse(SyncWalletUpsertSchema, wallet('Tunai', MAX_AMOUNT_IDR)).success).toBe(true);
+		expect(v.safeParse(SyncWalletUpsertSchema, wallet('Tunai', MAX_AMOUNT_IDR + 1)).success).toBe(
+			false
+		);
+	});
+
+	it('rejects an amount beyond Number.MAX_SAFE_INTEGER', () => {
+		expect(
+			v.safeParse(SyncTransactionUpsertSchema, tx({ amount: Number.MAX_SAFE_INTEGER })).success
+		).toBe(false);
+	});
+
+	it('enforces the wallet name length boundary', () => {
+		const max = 'x'.repeat(MAX_WALLET_NAME_LENGTH);
+		expect(v.safeParse(SyncWalletUpsertSchema, wallet(max, 0)).success).toBe(true);
+		expect(v.safeParse(SyncWalletUpsertSchema, wallet(max + 'x', 0)).success).toBe(false);
+	});
+
+	it('enforces the category name length boundary', () => {
+		const max = 'x'.repeat(MAX_CATEGORY_NAME_LENGTH);
+		expect(v.safeParse(SyncCategoryUpsertSchema, category(max)).success).toBe(true);
+		expect(v.safeParse(SyncCategoryUpsertSchema, category(max + 'x')).success).toBe(false);
+	});
+
+	it('enforces the note length boundary', () => {
+		const max = 'x'.repeat(MAX_NOTE_LENGTH);
+		expect(v.safeParse(SyncTransactionUpsertSchema, tx({ note: max })).success).toBe(true);
+		expect(v.safeParse(SyncTransactionUpsertSchema, tx({ note: max + 'x' })).success).toBe(false);
 	});
 });

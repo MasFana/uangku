@@ -113,7 +113,7 @@ function mergeTable<T extends Row>(
 
 /**
  * Merge a server delta into local state by HLC last-write-wins.
- * Pure: no IndexedDB, no `$state`, same input → same output.
+ * Pure: no IndexedDB, no `$state`, same input gives same output.
  *
  * `forceIds` are the entity ids this client pushed and the server rejected; see
  * `mergeTable` — they ignore the clocks and adopt the server row.

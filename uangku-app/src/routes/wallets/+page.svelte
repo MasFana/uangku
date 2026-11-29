@@ -10,6 +10,7 @@
 	import { page } from '$app/state';
 	import { syncEngine } from '$lib/client/sync/engine.svelte';
 	import { deriveWalletBalances, sumBalances } from '$lib/client/derive';
+	import { MAX_AMOUNT_IDR, MAX_WALLET_NAME_LENGTH } from '$lib/shared/sync-contract';
 
 	// All state is local (IndexedDB via syncEngine); no server load, works offline.
 	const ready = $derived(syncEngine.ready);
@@ -47,12 +48,16 @@
 			submitError = 'Nama dompet wajib diisi';
 			return;
 		}
+		if (name.length > MAX_WALLET_NAME_LENGTH) {
+			submitError = `Nama dompet maksimal ${MAX_WALLET_NAME_LENGTH} karakter`;
+			return;
+		}
 		submitError = null;
 		try {
 			await ledger.createWallet(userId, {
 				name,
 				type: newType as 'cash' | 'bank' | 'ewallet' | 'other',
-				initialBalance: Math.max(0, Math.trunc(newBalance) || 0)
+				initialBalance: Math.min(MAX_AMOUNT_IDR, Math.max(0, Math.trunc(newBalance) || 0))
 			});
 			showCreateModal = false;
 			newName = '';
@@ -74,6 +79,10 @@
 		const name = editingWallet.name.trim();
 		if (!name) {
 			submitError = 'Nama dompet wajib diisi';
+			return;
+		}
+		if (name.length > MAX_WALLET_NAME_LENGTH) {
+			submitError = `Nama dompet maksimal ${MAX_WALLET_NAME_LENGTH} karakter`;
 			return;
 		}
 		submitError = null;
@@ -216,6 +225,7 @@
 					label="Nama Dompet"
 					placeholder="Contoh: Rekening BCA, Dompet Tunai"
 					required
+					maxlength={MAX_WALLET_NAME_LENGTH}
 				/>
 
 				<div class="space-y-1.5">
@@ -269,6 +279,7 @@
 						id="edit-wallet-name"
 						label="Nama Dompet"
 						required
+						maxlength={MAX_WALLET_NAME_LENGTH}
 					/>
 
 					<div class="space-y-1.5">

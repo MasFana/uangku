@@ -101,7 +101,7 @@
 				href="/analytics"
 				class="text-xs font-bold text-content hover:underline inline-flex items-center min-h-[44px] px-2"
 			>
-				Lihat Analisis Detail →
+				Lihat Analisis Detail
 			</a>
 		</div>
 
@@ -204,7 +204,7 @@
 					href="/transactions"
 					class="text-xs font-bold text-content hover:underline inline-flex items-center min-h-[44px] px-2"
 				>
-					Lihat Semua Transaksi →
+					Lihat Semua Transaksi
 				</a>
 			{/if}
 		</div>

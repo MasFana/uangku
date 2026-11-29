@@ -294,7 +294,7 @@ class ReactiveSyncEngine {
 				idbGet<{ key: string; value: number }>(db, 'sync_meta', CURSOR_META_KEY),
 				idbGet<{ key: string; value: string }>(db, 'sync_meta', SYNC_PROTOCOL_META_KEY)
 			]);
-			// No cursor yet (fresh install) → nothing to reset; a cursor with no recorded
+			// No cursor yet (fresh install) means nothing to reset; a cursor with no recorded
 			// version is a pre-upgrade-check DB and must re-pull in full.
 			if (!shouldResetCursor(cursor !== undefined, stored?.value, SYNC_PROTOCOL_VERSION)) return;
 			await idbDelete(db, 'sync_meta', CURSOR_META_KEY);

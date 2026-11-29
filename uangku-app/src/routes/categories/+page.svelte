@@ -10,6 +10,7 @@
 	import { currentUrl } from '$lib/client/url-state';
 	import { syncEngine } from '$lib/client/sync/engine.svelte';
 	import { DEFAULT_CATEGORIES } from '$lib/shared/default-categories';
+	import { MAX_CATEGORY_NAME_LENGTH } from '$lib/shared/sync-contract';
 
 	// All state is local (IndexedDB via syncEngine); no server load, works offline.
 	const ready = $derived(syncEngine.ready);
@@ -68,6 +69,10 @@
 			submitError = 'Nama kategori wajib diisi';
 			return;
 		}
+		if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+			submitError = `Nama kategori maksimal ${MAX_CATEGORY_NAME_LENGTH} karakter`;
+			return;
+		}
 		submitError = null;
 		try {
 			await ledger.createCategory(userId, {
@@ -96,6 +101,10 @@
 		const name = editingCategory.name.trim();
 		if (!name) {
 			submitError = 'Nama kategori wajib diisi';
+			return;
+		}
+		if (name.length > MAX_CATEGORY_NAME_LENGTH) {
+			submitError = `Nama kategori maksimal ${MAX_CATEGORY_NAME_LENGTH} karakter`;
 			return;
 		}
 		submitError = null;
@@ -314,6 +323,7 @@
 					label="Nama Kategori"
 					placeholder="Contoh: Makanan & Minuman, Gaji Bulanan"
 					required
+					maxlength={MAX_CATEGORY_NAME_LENGTH}
 				/>
 
 				<div class="space-y-1.5">
@@ -368,6 +378,7 @@
 						id="edit-cat-name"
 						label="Nama Kategori"
 						required
+						maxlength={MAX_CATEGORY_NAME_LENGTH}
 					/>
 
 					<div class="space-y-1.5">

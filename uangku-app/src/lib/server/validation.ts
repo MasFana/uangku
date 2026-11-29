@@ -1,6 +1,12 @@
 import * as v from 'valibot';
 import { walletTypes, categoryKinds, transactionTypes } from './db/schema';
 import type { SyncEntityTable, SyncOperation } from '$lib/shared/sync-contract';
+import {
+	MAX_WALLET_NAME_LENGTH,
+	MAX_CATEGORY_NAME_LENGTH,
+	MAX_NOTE_LENGTH,
+	MAX_AMOUNT_IDR
+} from '$lib/shared/sync-contract';
 
 // --- Sync push mutations ---
 // Validated before any D1 write so a malformed mutation is reported as
@@ -12,13 +18,14 @@ const syncIdOrNull = v.optional(v.nullable(syncIdSchema));
 const syncAmountSchema = v.pipe(
 	v.number(),
 	v.integer('Jumlah harus bilangan bulat'),
-	v.minValue(0, 'Jumlah tidak boleh negatif')
+	v.minValue(0, 'Jumlah tidak boleh negatif'),
+	v.maxValue(MAX_AMOUNT_IDR, 'Jumlah melebihi batas maksimum')
 );
 const syncTimestamp = v.optional(v.nullable(v.pipe(v.string(), v.minLength(1))));
 
 export const SyncWalletUpsertSchema = v.object({
 	id: syncIdSchema,
-	name: v.pipe(v.string(), v.minLength(1, 'Nama dompet wajib diisi'), v.maxLength(50)),
+	name: v.pipe(v.string(), v.minLength(1, 'Nama dompet wajib diisi'), v.maxLength(MAX_WALLET_NAME_LENGTH)),
 	type: v.picklist(walletTypes, 'Tipe dompet tidak valid'),
 	initialBalance: syncAmountSchema,
 	icon: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(30)))),
@@ -29,7 +36,7 @@ export const SyncWalletUpsertSchema = v.object({
 
 export const SyncCategoryUpsertSchema = v.object({
 	id: syncIdSchema,
-	name: v.pipe(v.string(), v.minLength(1, 'Nama kategori wajib diisi'), v.maxLength(50)),
+	name: v.pipe(v.string(), v.minLength(1, 'Nama kategori wajib diisi'), v.maxLength(MAX_CATEGORY_NAME_LENGTH)),
 	kind: v.picklist(categoryKinds, 'Jenis kategori tidak valid'),
 	icon: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(30)))),
 	color: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(20)))),
@@ -45,7 +52,7 @@ export const SyncTransactionUpsertSchema = v.object({
 	type: v.picklist(transactionTypes, 'Tipe transaksi tidak valid'),
 	amount: syncAmountSchema,
 	transferWalletId: syncIdOrNull,
-	note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(200)))),
+	note: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(MAX_NOTE_LENGTH)))),
 	occurredAt: v.pipe(v.string(), v.minLength(1, 'Tanggal wajib diisi')),
 	receiptKey: v.optional(v.nullable(v.string())),
 	deletedAt: syncTimestamp,

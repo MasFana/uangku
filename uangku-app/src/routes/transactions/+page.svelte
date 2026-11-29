@@ -15,6 +15,7 @@
 	import { filterTransactions, resolvePeriodBounds } from '$lib/client/derive/filters';
 	import { todayInJakarta, toUtcDateString } from '$lib/shared/dates';
 	import type { TransactionDTO } from '$lib/shared/sync-contract';
+	import { MAX_AMOUNT_IDR, MAX_NOTE_LENGTH } from '$lib/shared/sync-contract';
 
 	// Rendered entirely from IndexedDB via the frozen sync engine — no server load.
 
@@ -77,6 +78,14 @@
 		const date = String(fd.get('date') ?? '') || todayIsoWib();
 		const note = String(fd.get('note') ?? '').trim() || null;
 		const occurredAt = occurredAtFrom(date);
+		if (amount > MAX_AMOUNT_IDR) {
+			errorMessage = 'Nominal melebihi batas maksimum';
+			return;
+		}
+		if (note && note.length > MAX_NOTE_LENGTH) {
+			errorMessage = `Catatan maksimal ${MAX_NOTE_LENGTH} karakter`;
+			return;
+		}
 		try {
 			if (transactionKind === 'transfer') {
 				const walletId = String(fd.get('fromWalletId') ?? '');
@@ -122,6 +131,14 @@
 		const amount = Math.trunc(Math.abs(parseInt(String(fd.get('amount') ?? '0'), 10) || 0));
 		const date = String(fd.get('date') ?? '') || tx.occurredAt.slice(0, 10);
 		const note = String(fd.get('note') ?? '').trim() || null;
+		if (amount > MAX_AMOUNT_IDR) {
+			errorMessage = 'Nominal melebihi batas maksimum';
+			return;
+		}
+		if (note && note.length > MAX_NOTE_LENGTH) {
+			errorMessage = `Catatan maksimal ${MAX_NOTE_LENGTH} karakter`;
+			return;
+		}
 		try {
 			await ledger.updateTransaction(uid, tx.id, {
 				walletId: String(fd.get('walletId') ?? '') || tx.walletId,
@@ -924,6 +941,7 @@
 					name="note"
 					label="Catatan (Opsional)"
 					placeholder="Contoh: Makan siang nasi padang"
+					maxlength={MAX_NOTE_LENGTH}
 				/>
 
 				<div class="flex items-center justify-end gap-2 pt-2">
@@ -1004,6 +1022,7 @@
 						name="note"
 						label="Catatan (Opsional)"
 						value={editingTransaction.note || ''}
+						maxlength={MAX_NOTE_LENGTH}
 					/>
 
 					<div class="flex items-center justify-end gap-2 pt-2">

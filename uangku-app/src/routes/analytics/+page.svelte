@@ -10,14 +10,47 @@
 	import { currentUrl } from '$lib/client/url-state';
 	import { syncEngine } from '$lib/client/sync/engine.svelte';
 	import { deriveAnalytics } from '$lib/client/derive';
+	import type { CategoryDTO, TransactionDTO, WalletDTO } from '$lib/shared/sync-contract';
 
 	let showFilterSheet = $state(false);
 
 	// Filters live in the URL only (deep-linkable). This route has no `load`, so a filter
 	// change re-derives locally and issues no request.
 	const urlParams = $derived(currentUrl().searchParams);
+
+	// break-ui harness: the fixture replaces the IndexedDB source here, before `deriveAnalytics`.
+	// Both the effect and the dynamic import sit behind `import.meta.env.DEV`, so the fixture
+	// module is dead code in a production build.
+	let devFixture = $state<{ transactions: TransactionDTO[]; wallets: WalletDTO[]; categories: CategoryDTO[] } | null>(null);
+	const dataKind = $derived(urlParams.get('data') ?? 'demo');
+
+	$effect(() => {
+		if (!import.meta.env.DEV) return;
+		const kind = urlParams.get('data');
+		if (!kind || kind === 'demo') {
+			devFixture = null;
+			return;
+		}
+		let cancelled = false;
+		void import('$lib/dev/analytics-fixtures').then(({ buildAnalyticsFixture }) => {
+			if (!cancelled) devFixture = buildAnalyticsFixture(kind);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	const source = $derived(
+		devFixture ?? {
+			transactions: syncEngine.transactions,
+			wallets: syncEngine.wallets,
+			categories: syncEngine.categories
+		}
+	);
+	const dataReady = $derived(syncEngine.ready || devFixture !== null);
+
 	const result = $derived(
-		deriveAnalytics(syncEngine.transactions, syncEngine.wallets, syncEngine.categories, {
+		deriveAnalytics(source.transactions, source.wallets, source.categories, {
 			range: urlParams.get('range'),
 			from: urlParams.get('from'),
 			to: urlParams.get('to'),
@@ -102,7 +135,7 @@
 	function txHrefForBucket(bucket: string): string {
 		const range = bucketRange(bucket, filters.granularity);
 		if (!range) return txHref();
-		if (filters.granularity === 'month') return txHref({ period: bucket });
+		if (filters.granularity === 'month') return txHref({ period: bucket, startDate: null, endDate: null });
 		return txHref({ period: 'custom', startDate: range.startDate, endDate: range.endDate });
 	}
 
@@ -135,6 +168,30 @@
 	/** Bentuk sifat untuk kalimat: "pemasukan dan pengeluaran harian", bukan "per harian". */
 	const granularityAdjective = $derived(granularityLabel.toLowerCase());
 	const basisLabel = $derived(expenseBasis ? 'Pengeluaran' : 'Pemasukan');
+	const countFormatter = new Intl.NumberFormat('id-ID');
+	const formatCount = (n: number) => countFormatter.format(n);
+
+	let walletTableEl: HTMLDivElement | undefined = $state();
+	let walletScrolls = $state(false);
+	let walletAtStart = $state(true);
+	let walletAtEnd = $state(true);
+
+	function readWalletScroll() {
+		if (!walletTableEl) return;
+		const maxScroll = walletTableEl.scrollWidth - walletTableEl.clientWidth;
+		walletScrolls = maxScroll > 1;
+		walletAtStart = walletTableEl.scrollLeft <= 1;
+		walletAtEnd = walletTableEl.scrollLeft >= maxScroll - 1;
+	}
+
+	$effect(() => {
+		if (!walletTableEl) return;
+		wallets;
+		const observer = new ResizeObserver(() => readWalletScroll());
+		observer.observe(walletTableEl);
+		readWalletScroll();
+		return () => observer.disconnect();
+	});
 </script>
 
 <svelte:head>
@@ -144,11 +201,11 @@
 <div class="space-y-3 sm:space-y-4">
 	<h1 class="sr-only">Analisis & Laporan</h1>
 
-	{#if !syncEngine.ready}
+	{#if !dataReady}
 		<div class="space-y-3" aria-busy="true" aria-live="polite">
 			<span class="sr-only">Memuat data tersimpan...</span>
 			<div class="h-14 rounded-lg border-2 border-border bg-surface-muted animate-pulse"></div>
-			<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+			<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
 				<div class="h-24 rounded-lg border-2 border-border bg-surface-muted animate-pulse"></div>
 				<div class="h-24 rounded-lg border-2 border-border bg-surface-muted animate-pulse"></div>
 				<div class="h-24 rounded-lg border-2 border-border bg-surface-muted animate-pulse"></div>
@@ -167,7 +224,7 @@
 		<div class="flex items-center justify-between gap-2">
 			<div class="flex items-center gap-1.5 min-w-0">
 				<span class="text-xs font-bold text-content-muted shrink-0">Periode:</span>
-				<span class="font-black text-xs sm:text-sm text-content truncate">
+				<span class="font-black text-xs sm:text-sm text-content truncate" title={currentRangeLabel}>
 					{currentRangeLabel}
 				</span>
 			</div>
@@ -218,12 +275,15 @@
 			</p>
 		{/if}
 
-		<!-- Ringkasan Statistik: 2 kolom di ponsel, 3 kolom di desktop -->
-		<div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+		<!-- Ringkasan Statistik: 1 kolom di ponsel sempit, 2 di sm, 3 di desktop -->
+		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
 			<!-- Pemasukan Total -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Pemasukan</p>
-				<p class="text-base sm:text-lg font-black font-mono text-income tabular-nums whitespace-nowrap">
+				<p
+					class="text-base sm:text-lg font-black font-mono text-income tabular-nums [overflow-wrap:anywhere]"
+					title={`+${formatRupiah(summary.income)}`}
+				>
 					+{formatRupiah(summary.income)}
 				</p>
 				<a href={txHref({ type: 'income' })} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
@@ -232,9 +292,12 @@
 			</Card>
 
 			<!-- Pengeluaran Total -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Pengeluaran</p>
-				<p class="text-base sm:text-lg font-black font-mono text-expense tabular-nums whitespace-nowrap">
+				<p
+					class="text-base sm:text-lg font-black font-mono text-expense tabular-nums [overflow-wrap:anywhere]"
+					title={`-${formatRupiah(summary.expense)}`}
+				>
 					-{formatRupiah(summary.expense)}
 				</p>
 				<a href={txHref({ type: 'expense' })} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
@@ -243,29 +306,34 @@
 			</Card>
 
 			<!-- Net Cashflow -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Selisih Bersih</p>
-				<p class="text-base sm:text-lg font-black font-mono tabular-nums whitespace-nowrap {summary.net >= 0 ? 'text-income' : 'text-expense'}">
+				<p
+					class="text-base sm:text-lg font-black font-mono tabular-nums [overflow-wrap:anywhere] {summary.net >= 0 ? 'text-income' : 'text-expense'}"
+					title={`${summary.net >= 0 ? '+' : '-'}${formatRupiah(Math.abs(summary.net))}`}
+				>
 					{summary.net >= 0 ? '+' : '-'}{formatRupiah(Math.abs(summary.net))}
 				</p>
 				{#if netDiff}
 					<p class="text-[11px] font-bold mt-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 {netDiff.isPositive ? 'text-income' : 'text-expense'}">
-						<span aria-hidden="true">{netDiff.isPositive ? '▲' : '▼'}</span>
-						<span class="whitespace-nowrap">{netDiff.label}</span>
-						<span class="whitespace-nowrap">vs {previous?.label}</span>
+						<span class="[overflow-wrap:anywhere]">{netDiff.label}</span>
+						<span class="[overflow-wrap:anywhere]">vs {previous?.label}</span>
 					</p>
 				{/if}
 			</Card>
 
 			<!-- Jumlah Transaksi -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Transaksi</p>
-				<p class="text-base sm:text-lg font-black font-mono text-content tabular-nums whitespace-nowrap">
-					{summary.count} transaksi
+				<p
+					class="text-base sm:text-lg font-black font-mono text-content tabular-nums [overflow-wrap:anywhere]"
+					title={`${formatCount(summary.count)} transaksi`}
+				>
+					{formatCount(summary.count)} transaksi
 				</p>
 				<p class="text-[11px] text-content-muted mt-1">
 					{#if summary.transferCount > 0}
-						termasuk {summary.transferCount} transfer
+						termasuk {formatCount(summary.transferCount)} transfer
 					{:else}
 						tanpa transfer
 					{/if}
@@ -276,25 +344,32 @@
 			</Card>
 
 			<!-- Rata-rata per Hari -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">
 					Rata-rata {basisLabel} / Hari
 				</p>
-				<p class="text-base sm:text-lg font-black font-mono text-content tabular-nums whitespace-nowrap">
+				<p
+					class="text-base sm:text-lg font-black font-mono text-content tabular-nums [overflow-wrap:anywhere]"
+					title={formatRupiah(summary.avgPerDay)}
+				>
 					{formatRupiah(summary.avgPerDay)}
 				</p>
 				<p class="text-[11px] text-content-muted mt-1">
-					dari {filters.daysCount} hari{filters.daysCount < 2 ? '' : ' terakhir di periode ini'}
+					dari {formatCount(filters.daysCount)} hari{filters.daysCount < 2 ? '' : ' terakhir di periode ini'}
 				</p>
 			</Card>
 
 			<!-- Transaksi Terbesar -->
-			<Card class="p-3 sm:p-4">
+			<Card class="min-w-0 p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Transaksi Terbesar</p>
 				{#if summary.largest}
 					{@const largest = summary.largest}
 					{@const isIncome = largest.type === 'income'}
-					<p class="text-base sm:text-lg font-black font-mono tabular-nums whitespace-nowrap {isIncome ? 'text-income' : 'text-expense'}">
+					{@const largestDetail = `${largest.note || largest.categoryName || 'Tanpa catatan'}${largest.note && largest.categoryName ? ` · ${largest.categoryName}` : ''}${largest.walletName ? ` · ${largest.walletName}` : ''}`}
+					<p
+						class="text-base sm:text-lg font-black font-mono tabular-nums [overflow-wrap:anywhere] {isIncome ? 'text-income' : 'text-expense'}"
+						title={`${isIncome ? '+' : '-'}${formatRupiah(largest.amount)}`}
+					>
 						{isIncome ? '+' : '-'}{formatRupiah(largest.amount)}
 					</p>
 					<p class="text-[11px] mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5">
@@ -303,9 +378,8 @@
 						</span>
 						<span class="text-content-muted whitespace-nowrap">· {formatDateIndo(largest.occurredAt)}</span>
 					</p>
-					<p class="text-[11px] text-content-muted truncate">
-						{largest.note || largest.categoryName || 'Tanpa catatan'}{#if largest.note && largest.categoryName} · {largest.categoryName}{/if}
-						{#if largest.walletName} · {largest.walletName}{/if}
+					<p class="text-[11px] text-content-muted line-clamp-2 [overflow-wrap:anywhere]" title={largestDetail}>
+						{largestDetail}
 					</p>
 					{#if largestHref}
 						<a href={largestHref} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
@@ -323,15 +397,15 @@
 			<!-- Grid 2 Kolom Desktop: Grafik Tren + Rincian per Kategori -->
 			<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 				<!-- Grafik Arus Kas -->
-				<Card class="p-4 sm:p-5">
-					<div class="flex items-start justify-between gap-2 mb-2">
+				<Card class="min-w-0 p-4 sm:p-5">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-2">
 						<div class="min-w-0">
 							<h2 class="text-sm sm:text-base font-black text-content tracking-tight">Tren Arus Kas</h2>
 							<p class="text-[11px] font-semibold text-content-muted">
 								Pemasukan dan pengeluaran {granularityAdjective}
 							</p>
 						</div>
-						<span class="text-xs font-bold text-content-muted shrink-0 text-right max-w-[45%]">
+						<span class="text-xs font-bold text-content-muted max-w-full truncate" title={currentRangeLabel}>
 							{currentRangeLabel}
 						</span>
 					</div>
@@ -349,12 +423,12 @@
 				</Card>
 
 				<!-- Rincian per Kategori (pengeluaran, atau pemasukan saat filter jenis pemasukan) -->
-				<Card class="p-4 sm:p-5 space-y-3">
-					<div class="flex items-center justify-between gap-2 border-b-2 border-border/10 pb-2">
+				<Card class="min-w-0 p-4 sm:p-5 space-y-3">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b-2 border-border/10 pb-2">
 						<h2 class="text-sm sm:text-base font-black text-content tracking-tight">
 							{basisLabel} per Kategori
 						</h2>
-						<span class="text-xs font-bold text-content-muted font-mono tabular-nums whitespace-nowrap">
+						<span class="text-xs font-bold text-content-muted font-mono tabular-nums [overflow-wrap:anywhere]">
 							{formatRupiah(expenseBasis ? summary.expense : summary.income)}
 						</span>
 					</div>
@@ -366,26 +440,30 @@
 						<div class="space-y-2.5">
 							{#each categories as cat}
 								{@const pct = Math.round(cat.share * 100)}
+								{@const pctLabel = cat.total > 0 && pct === 0 ? '<1%' : `${pct}%`}
 								<div class="space-y-1">
-									<div class="flex items-center justify-between gap-2 text-xs font-bold">
+									<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs font-bold">
 										{#if cat.categoryId}
 											<a
 												href={txHref({ categoryId: cat.categoryId })}
-												class="inline-flex items-center min-h-[44px] text-content underline decoration-border/40"
+												title={cat.name}
+												class="flex min-w-0 flex-1 items-center min-h-[44px] text-content underline decoration-border/40"
 											>
-												<span class="truncate">{cat.name}</span>
+												<span class="line-clamp-2 [overflow-wrap:anywhere]">{cat.name}</span>
 											</a>
 										{:else}
-											<span class="text-content truncate">{cat.name}</span>
+											<span title={cat.name} class="min-w-0 flex-1 text-content line-clamp-2 [overflow-wrap:anywhere]">
+												{cat.name}
+											</span>
 										{/if}
-										<span class="font-mono tabular-nums text-content-muted shrink-0 whitespace-nowrap">
-											{formatRupiah(cat.total)} ({pct}%)
+										<span class="font-mono tabular-nums text-content-muted shrink-0 max-w-full [overflow-wrap:anywhere]">
+											{formatRupiah(cat.total)} ({pctLabel})
 										</span>
 									</div>
 									<div class="w-full h-2 rounded-full bg-surface-muted overflow-hidden border border-border/30">
 										<div
 											class="h-full rounded-full transition-all duration-300 {expenseBasis ? 'bg-expense' : 'bg-income'}"
-											style="width: {pct}%"
+											style={cat.total > 0 ? `width: ${pct}%; min-width: 2px;` : 'width: 0%'}
 										></div>
 									</div>
 								</div>
@@ -396,16 +474,24 @@
 			</div>
 
 			<!-- Rincian Arus Kas per Dompet -->
-			<Card class="p-4 sm:p-5 space-y-3">
-				<h2 class="text-sm sm:text-base font-black text-content tracking-tight border-b-2 border-border/10 pb-2">
-					Kinerja per Dompet
-				</h2>
+			<Card class="min-w-0 p-4 sm:p-5 space-y-3">
+				<div class="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-border/10 pb-2">
+					<h2 class="text-sm sm:text-base font-black text-content tracking-tight">
+						Kinerja per Dompet
+					</h2>
+					{#if walletScrolls}
+						<span class="text-[10px] font-bold text-content-muted shrink-0 whitespace-nowrap">
+							geser ke samping
+						</span>
+					{/if}
+				</div>
 				{#if wallets.length === 0}
 					<p class="text-xs text-content-muted">Belum ada mutasi dompet di periode ini.</p>
 				{:else}
-					<div class="overflow-x-auto">
-						<table class="w-full text-left text-xs font-sans">
-							<thead>
+					<div class="relative">
+						<div class="overflow-x-auto" bind:this={walletTableEl} onscroll={readWalletScroll}>
+							<table class="w-full text-left text-xs font-sans">
+								<thead>
 								<tr class="border-b-2 border-border/20 text-content-muted uppercase tracking-wider">
 									<th class="py-2 pr-2 font-bold">Dompet</th>
 									<th class="py-2 px-2 text-right font-bold">Masuk</th>
@@ -419,13 +505,14 @@
 										<td class="py-2 pr-2 align-top">
 											<a
 												href={txHref({ walletId: w.walletId, type: '' })}
-												class="inline-flex items-center min-h-[44px] max-w-[140px] sm:max-w-[200px] font-bold text-content underline decoration-border/40"
+												title={w.name}
+												class="inline-flex items-center min-w-0 min-h-[44px] max-w-[140px] sm:max-w-[200px] font-bold text-content underline decoration-border/40"
 											>
-												<span class="truncate">{w.name}</span>
+												<span class="min-w-0 line-clamp-2 [overflow-wrap:anywhere]">{w.name}</span>
 											</a>
 											{#if w.transferIn > 0 || w.transferOut > 0}
 												<span class="text-[11px] text-content-muted block">
-													{#if w.transferIn > 0}⇄ masuk {formatRupiah(w.transferIn)}{/if}
+													{#if w.transferIn > 0}transfer masuk {formatRupiah(w.transferIn)}{/if}
 													{#if w.transferIn > 0 && w.transferOut > 0} · {/if}
 													{#if w.transferOut > 0}keluar {formatRupiah(w.transferOut)}{/if}
 												</span>
@@ -442,7 +529,20 @@
 									</tr>
 								{/each}
 							</tbody>
-						</table>
+							</table>
+						</div>
+						{#if walletScrolls && !walletAtStart}
+							<div
+								class="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-surface to-transparent"
+								aria-hidden="true"
+							></div>
+						{/if}
+						{#if walletScrolls && !walletAtEnd}
+							<div
+								class="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-surface to-transparent"
+								aria-hidden="true"
+							></div>
+						{/if}
 					</div>
 					<p class="text-[11px] text-content-muted">
 						Net = pemasukan - pengeluaran. Baris "saldo" adalah perubahan saldo dompet, termasuk transfer masuk dan keluar.
@@ -595,3 +695,23 @@
 	</Dialog.Root>
 	{/if}
 </div>
+
+<!-- break-ui dev harness: fixed chrome outside the component under test. Never in prod. -->
+{#if import.meta.env.DEV}
+	<div class="fixed bottom-3 left-1/2 z-50 -translate-x-1/2" role="group" aria-label="Data uji (dev)">
+		<div class="flex max-w-[calc(100vw-1rem)] flex-wrap items-center justify-center gap-1 rounded-full border-2 border-border bg-surface-muted p-1 shadow-hard-sm">
+			{#each [{ value: 'demo', label: 'Demo data' }, { value: 'worst', label: 'Worst case' }, { value: 'empty', label: 'Empty' }, { value: 'one', label: 'One' }, { value: 'thousand', label: '1.000 baris' }] as option (option.value)}
+				<Button
+					type="button"
+					size="sm"
+					variant={dataKind === option.value ? 'secondary' : 'ghost'}
+					class="min-h-[32px] rounded-full px-2.5 text-[11px]"
+					aria-pressed={dataKind === option.value}
+					onclick={() => applyFilter('data', option.value === 'demo' ? null : option.value)}
+				>
+					{option.label}
+				</Button>
+			{/each}
+		</div>
+	</div>
+{/if}

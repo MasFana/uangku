@@ -8,6 +8,17 @@ export type CategoryKind = 'expense' | 'income';
 export type TransactionType = 'expense' | 'income' | 'transfer';
 
 /**
+ * Shared field limits, one source of truth for client forms and the server schema.
+ * The server (`$lib/server/validation.ts`) is the authority; the forms mirror these so
+ * an over-long value is caught before it becomes a local row the server would reject.
+ */
+export const MAX_WALLET_NAME_LENGTH = 50;
+export const MAX_CATEGORY_NAME_LENGTH = 50;
+export const MAX_NOTE_LENGTH = 200;
+/** 1 triliun IDR: generous for personal finance, far below Number.MAX_SAFE_INTEGER. */
+export const MAX_AMOUNT_IDR = 1_000_000_000_000;
+
+/**
  * Cursor compatibility marker stored in `sync_meta.syncProtocol`.
  *
  * Bump ONLY when the delta row shape or the client merge rules change: a stored
