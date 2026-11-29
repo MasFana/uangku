@@ -32,9 +32,11 @@
 		else syncEngine.dispose();
 	});
 	// Sesi bisa berubah di tab atau perangkat lain: segarkan setelah aplikasi tampil,
-	// jadi jaringan tidak menahan boot. Muat data rute diulang hanya bila isinya beda.
+	// jadi jaringan tidak menahan boot. Halaman masuk dan daftar memaksa, karena di sana
+	// identitas baru saja berubah (keluar, masuk, atau ganti akun).
 	$effect(() => {
-		void refreshSession();
+		const authPath = page.url.pathname === '/login' || page.url.pathname === '/register';
+		void refreshSession({ force: authPath });
 	});
 
 	// Check if current route is an auth page (login/register) to simplify shell

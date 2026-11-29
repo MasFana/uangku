@@ -59,9 +59,12 @@ export async function requestSession(fetchFn: typeof fetch): Promise<SessionData
  * Segarkan salinan di latar belakang. Dipanggil setelah aplikasi tampil, jadi lambatnya
  * jaringan tidak menahan boot. Perubahan (masuk, keluar, ganti akun) memicu muat ulang
  * data rute supaya layout dan ledger ikut akun yang benar.
+ *
+ * `force` dipakai di halaman masuk dan daftar: di sana identitas baru saja berubah,
+ * jadi jawaban lama tidak boleh dipertahankan.
  */
-export async function refreshSession(): Promise<void> {
-	if (Date.now() - lastRequestAt < REFRESH_MIN_AGE_MS) return;
+export async function refreshSession(options: { force?: boolean } = {}): Promise<void> {
+	if (!options.force && Date.now() - lastRequestAt < REFRESH_MIN_AGE_MS) return;
 	const previous = readSession();
 	try {
 		const fresh = await requestSession(fetch);
