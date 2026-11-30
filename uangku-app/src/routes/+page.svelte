@@ -34,6 +34,8 @@
 	const walletMap = $derived(
 		new Map(wallets.map((w) => [w.id, w.name]))
 	);
+	// Warna penanda kategori untuk baris transaksi terakhir.
+	const categoryMap = $derived(new Map(syncEngine.categories.map((c) => [c.id, c])));
 </script>
 
 <svelte:head>
@@ -173,8 +175,18 @@
 					{#each summary.categoryBreakdown as cat}
 						{@const percentage = totalExpense > 0 ? Math.round((cat.total / totalExpense) * 100) : 0}
 						<div class="space-y-1">
-							<div class="flex items-center justify-between text-xs font-bold">
-								<span class="text-content truncate">{cat.categoryName}</span>
+							<div class="flex items-center justify-between gap-2 text-xs font-bold">
+								<span class="flex min-w-0 items-center gap-1.5">
+									<!-- Warna penanda kategori (diatur di /categories). -->
+									{#if cat.color}
+										<span
+											class="w-3 h-3 shrink-0 rounded-full border-2 border-border"
+											style="background-color: {cat.color};"
+											aria-hidden="true"
+										></span>
+									{/if}
+									<span class="text-content truncate">{cat.categoryName}</span>
+								</span>
 								<span class="font-mono tabular-nums text-content whitespace-nowrap">
 									{formatRupiah(cat.total)} ({percentage}%)
 								</span>
@@ -182,8 +194,8 @@
 							<!-- Progress bar brutalist -->
 							<div class="w-full h-2 rounded-full border border-border bg-surface-subtle overflow-hidden">
 								<div
-									class="h-full bg-expense"
-									style="width: {Math.min(percentage, 100)}%;"
+									class="h-full {cat.color ? '' : 'bg-expense'}"
+									style="width: {Math.min(percentage, 100)}%;{cat.color ? ` background-color: ${cat.color};` : ''}"
 								></div>
 							</div>
 						</div>
@@ -219,6 +231,7 @@
 		{:else}
 			<div class="space-y-2">
 				{#each summary.recentTransactions as tx}
+					{@const txCat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined}
 					<div class="p-3 rounded-lg border-2 border-border bg-surface shadow-hard-xs flex items-center justify-between gap-3">
 						<div class="min-w-0 flex-1">
 							<div class="flex flex-wrap items-center gap-x-2 gap-y-1 mb-0.5">
@@ -228,7 +241,19 @@
 								<span class="text-xs text-content-muted whitespace-nowrap">{formatDateIndo(tx.occurredAt)}</span>
 							</div>
 							<p class="text-sm font-bold text-content truncate">{tx.note || 'Transaksi'}</p>
-							<p class="text-xs text-content-muted">{walletMap.get(tx.walletId) || 'Dompet'}</p>
+							<p class="flex items-center gap-1.5 text-xs text-content-muted">
+								<span class="truncate">{walletMap.get(tx.walletId) || 'Dompet'}</span>
+								{#if txCat}
+									{#if txCat.color}
+										<span
+											class="w-2.5 h-2.5 shrink-0 rounded-full border-2 border-border"
+											style="background-color: {txCat.color};"
+											aria-hidden="true"
+										></span>
+									{/if}
+									<span class="truncate">{txCat.name}</span>
+								{/if}
+							</p>
 						</div>
 						<div class="text-right shrink-0">
 							<p class="text-base font-bold font-mono tabular-nums whitespace-nowrap {tx.type === 'income' ? 'text-income' : tx.type === 'expense' ? 'text-expense' : 'text-content'}">

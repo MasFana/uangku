@@ -217,7 +217,10 @@
 
 	// Client-side maps and lists come from the frozen sync store, never the server.
 	const walletMap = $derived(new Map(syncEngine.wallets.map((w) => [w.id, w.name])));
-	const categoryMap = $derived(new Map(syncEngine.categories.map((c) => [c.id, c.name])));
+	// Peta kategori menyimpan objek penuh supaya nama dan warna penanda bisa dipakai langsung.
+	const categoryMap = $derived(new Map(syncEngine.categories.map((c) => [c.id, c])));
+	const categoryName = (categoryId: string | null): string =>
+		(categoryId ? categoryMap.get(categoryId)?.name : undefined) ?? 'Tanpa Kategori';
 	const activeWallets = $derived(
 		syncEngine.wallets.filter((w) => !w.archived && w.deletedAt == null)
 	);
@@ -512,9 +515,16 @@
 					<a
 						href={buildUrlWithout('categoryId')}
 						class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-border bg-surface text-xs font-bold text-content hover:bg-danger/10 hover:border-danger hover:text-danger transition-colors min-h-[32px]"
-						aria-label="Hapus filter {categoryMap.get(filter.categoryId)}"
+						aria-label="Hapus filter {categoryName(filter.categoryId)}"
 					>
-						<span>{categoryMap.get(filter.categoryId)}</span>
+						{#if categoryMap.get(filter.categoryId)?.color}
+							<span
+								class="w-2.5 h-2.5 shrink-0 rounded-full border border-border"
+								style="background-color: {categoryMap.get(filter.categoryId)?.color};"
+								aria-hidden="true"
+							></span>
+						{/if}
+						<span>{categoryName(filter.categoryId)}</span>
 						<span aria-hidden="true" class="font-black text-sm">×</span>
 					</a>
 				{/if}
@@ -609,6 +619,7 @@
 					<!-- Baris Transaksi Padat (min-h 44px, tanpa kartu terpisah) -->
 					<div class="divide-y-2 divide-border/20 border-2 border-border rounded-md bg-surface overflow-hidden shadow-hard-xs">
 						{#each dayGroup.items as tx}
+							{@const txCat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined}
 							<div class="px-2.5 sm:px-3 py-1 sm:py-1.5 min-h-[48px] flex items-center justify-between gap-2 hover:bg-surface-subtle/50 transition-colors">
 								<!-- Kiri: Badge + Catatan/Kategori + Dompet -->
 								<div class="flex items-center gap-2 min-w-0">
@@ -630,12 +641,20 @@
 
 									<div class="min-w-0">
 										<p class="text-xs sm:text-sm font-bold text-content truncate leading-tight">
-											{tx.note || (tx.categoryId ? categoryMap.get(tx.categoryId) : 'Transaksi')}
+											{tx.note || (txCat ? txCat.name : 'Transaksi')}
 										</p>
-										<p class="text-[11px] text-content-muted truncate leading-tight">
-											{walletMap.get(tx.walletId) || 'Dompet'}
-											{#if tx.categoryId && categoryMap.has(tx.categoryId) && tx.note}
-												• {categoryMap.get(tx.categoryId)}
+										<p class="flex items-center gap-1 text-[11px] text-content-muted leading-tight">
+											<span class="truncate">{walletMap.get(tx.walletId) || 'Dompet'}</span>
+											{#if txCat}
+												<!-- Titik warna penanda kategori, sama seperti di /categories dan /analytics. -->
+												{#if txCat.color}
+													<span
+														class="w-2.5 h-2.5 shrink-0 rounded-full border-2 border-border"
+														style="background-color: {txCat.color};"
+														aria-hidden="true"
+													></span>
+												{/if}
+												<span class="truncate">{txCat.name}</span>
 											{/if}
 										</p>
 									</div>
