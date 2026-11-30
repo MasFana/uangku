@@ -22,6 +22,12 @@ const syncAmountSchema = v.pipe(
 	v.maxValue(MAX_AMOUNT_IDR, 'Jumlah melebihi batas maksimum')
 );
 const syncTimestamp = v.optional(v.nullable(v.pipe(v.string(), v.minLength(1))));
+// Kosong atau hex 3/6 digit (format <input type="color">). Nilai ini masuk atribut style.
+const categoryColorSchema = v.pipe(
+	v.string(),
+	v.maxLength(20),
+	v.regex(/^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})?$/, 'Warna harus format hex, contoh #0f766e')
+);
 
 export const SyncWalletUpsertSchema = v.object({
 	id: syncIdSchema,
@@ -39,7 +45,8 @@ export const SyncCategoryUpsertSchema = v.object({
 	name: v.pipe(v.string(), v.minLength(1, 'Nama kategori wajib diisi'), v.maxLength(MAX_CATEGORY_NAME_LENGTH)),
 	kind: v.picklist(categoryKinds, 'Jenis kategori tidak valid'),
 	icon: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(30)))),
-	color: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(20)))),
+	// Warna penanda dipakai di atribut style, jadi hanya boleh kosong atau hex 6 digit.
+	color: v.optional(v.nullable(categoryColorSchema)),
 	archived: v.optional(v.boolean()),
 	deletedAt: syncTimestamp,
 	createdAt: v.optional(v.string())

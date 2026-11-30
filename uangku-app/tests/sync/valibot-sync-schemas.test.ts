@@ -121,6 +121,28 @@ describe('SyncCategoryUpsertSchema', () => {
 		});
 		expect(result.success).toBe(false);
 	});
+	it('rejects a color that is not hex', () => {
+		for (const color of ['merah', '#12345', 'rgb(1,2,3)', '#0f766e;']) {
+			const result = v.safeParse(SyncCategoryUpsertSchema, {
+				id: 'c1',
+				name: 'Investasi',
+				kind: 'expense',
+				color
+			});
+			expect(result.success, color).toBe(false);
+		}
+	});
+	it('accepts an empty or 3-digit hex color', () => {
+		for (const color of ['', '#abc', '#0f766e', null]) {
+			const result = v.safeParse(SyncCategoryUpsertSchema, {
+				id: 'c1',
+				name: 'Investasi',
+				kind: 'expense',
+				color
+			});
+			expect(result.success, String(color)).toBe(true);
+		}
+	});
 });
 
 describe('SyncTransactionUpsertSchema', () => {

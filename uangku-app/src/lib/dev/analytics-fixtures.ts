@@ -65,7 +65,9 @@ function category(
 	id: string,
 	name: string,
 	kind: CategoryDTO['kind'] = 'expense',
-	archived = false
+	archived = false,
+	// Warna penanda ikut diuji: sebagian berwarna, satu baris tetap null untuk bar fallback.
+	color: CategoryDTO['color'] = kind === 'income' ? '#0f766e' : '#c2410c'
 ): CategoryDTO {
 	clock += 1;
 	return {
@@ -78,7 +80,7 @@ function category(
 		name,
 		kind,
 		icon: null,
-		color: null,
+		color,
 		archived
 	};
 }
@@ -132,7 +134,7 @@ function worstSource(): AnalyticsSource {
 	const categories = [
 		category('c_th_long', 'Langganan Digital dan Hiburan Keluarga'),
 		category('c_th_unbreak', UNBREAKABLE_CATEGORY_NAME),
-		category('c_th_50', LONG_CATEGORY_NAME),
+		category('c_th_50', LONG_CATEGORY_NAME, 'expense', false, null),
 		category('c_th_kado', '🎁 Kado & Hadiah'),
 		category('c_th_gaji', 'Gaji & Bonus', 'income'),
 		category('c_th_hadiah', 'Hadiah', 'income'),

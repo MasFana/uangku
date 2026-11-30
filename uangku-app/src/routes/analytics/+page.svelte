@@ -278,7 +278,7 @@
 		<!-- Ringkasan Statistik: 1 kolom di ponsel sempit, 2 di sm, 3 di desktop -->
 		<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
 			<!-- Pemasukan Total -->
-			<Card class="min-w-0 p-3 sm:p-4">
+			<Card class="min-w-0 relative p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Pemasukan</p>
 				<p
 					class="text-base sm:text-lg font-black font-mono text-income tabular-nums [overflow-wrap:anywhere]"
@@ -286,13 +286,19 @@
 				>
 					+{formatRupiah(summary.income)}
 				</p>
-				<a href={txHref({ type: 'income' })} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
+				<span class="mt-1 inline-flex items-center text-[11px] font-bold text-brand underline whitespace-nowrap">
 					Lihat transaksi
-				</a>
+				</span>
+				<!-- Seluruh kartu jadi target tap; tautan overlay menjaga area sentuh tetap >= 44px tanpa baris kosong. -->
+				<a
+					href={txHref({ type: 'income' })}
+					class="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content"
+					aria-label="Lihat transaksi pemasukan"
+				></a>
 			</Card>
 
 			<!-- Pengeluaran Total -->
-			<Card class="min-w-0 p-3 sm:p-4">
+			<Card class="min-w-0 relative p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Pengeluaran</p>
 				<p
 					class="text-base sm:text-lg font-black font-mono text-expense tabular-nums [overflow-wrap:anywhere]"
@@ -300,9 +306,14 @@
 				>
 					-{formatRupiah(summary.expense)}
 				</p>
-				<a href={txHref({ type: 'expense' })} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
+				<span class="mt-1 inline-flex items-center text-[11px] font-bold text-brand underline whitespace-nowrap">
 					Lihat transaksi
-				</a>
+				</span>
+				<a
+					href={txHref({ type: 'expense' })}
+					class="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content"
+					aria-label="Lihat transaksi pengeluaran"
+				></a>
 			</Card>
 
 			<!-- Net Cashflow -->
@@ -323,7 +334,7 @@
 			</Card>
 
 			<!-- Jumlah Transaksi -->
-			<Card class="min-w-0 p-3 sm:p-4">
+			<Card class="min-w-0 relative p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Total Transaksi</p>
 				<p
 					class="text-base sm:text-lg font-black font-mono text-content tabular-nums [overflow-wrap:anywhere]"
@@ -338,9 +349,14 @@
 						tanpa transfer
 					{/if}
 				</p>
-				<a href={txHref()} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
+				<span class="mt-1 inline-flex items-center text-[11px] font-bold text-brand underline whitespace-nowrap">
 					Lihat transaksi
-				</a>
+				</span>
+				<a
+					href={txHref()}
+					class="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content"
+					aria-label="Lihat semua transaksi periode ini"
+				></a>
 			</Card>
 
 			<!-- Rata-rata per Hari -->
@@ -360,7 +376,7 @@
 			</Card>
 
 			<!-- Transaksi Terbesar -->
-			<Card class="min-w-0 p-3 sm:p-4">
+			<Card class="min-w-0 relative p-3 sm:p-4">
 				<p class="text-[11px] font-bold text-content-muted uppercase tracking-wider mb-0.5">Transaksi Terbesar</p>
 				{#if summary.largest}
 					{@const largest = summary.largest}
@@ -382,9 +398,14 @@
 						{largestDetail}
 					</p>
 					{#if largestHref}
-						<a href={largestHref} class="mt-1 inline-flex items-center min-h-[44px] text-[11px] font-bold text-brand underline whitespace-nowrap">
+						<span class="mt-1 inline-flex items-center text-[11px] font-bold text-brand underline whitespace-nowrap">
 							Lihat transaksi
-						</a>
+						</span>
+						<a
+							href={largestHref}
+							class="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content"
+							aria-label="Lihat transaksi terbesar periode ini"
+						></a>
 					{/if}
 				{:else}
 					<p class="text-xs font-semibold text-content-muted mt-0.5">-</p>
@@ -441,32 +462,48 @@
 							{#each categories as cat}
 								{@const pct = Math.round(cat.share * 100)}
 								{@const pctLabel = cat.total > 0 && pct === 0 ? '<1%' : `${pct}%`}
-								<div class="space-y-1">
-									<div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs font-bold">
-										{#if cat.categoryId}
-											<a
-												href={txHref({ categoryId: cat.categoryId })}
+								{@const barWidth = cat.total > 0 ? `width: ${pct}%; min-width: 2px;` : 'width: 0%;'}
+								<!-- Nama, nominal, dan bar share dibungkus satu target tap 44px supaya tidak ada ruang kosong di baris. -->
+								{#snippet isiBaris()}
+									<span class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs font-bold">
+										<span class="flex min-w-0 flex-1 items-center gap-1.5">
+											<!-- Warna penanda kategori (dipilih di /categories) dipakai di sini dan di bar share. -->
+											{#if cat.color}
+												<span
+													class="w-3 h-3 shrink-0 rounded-full border-2 border-border"
+													style="background-color: {cat.color};"
+													aria-hidden="true"
+												></span>
+											{/if}
+											<span
+												class="line-clamp-2 text-content underline decoration-border/40 [overflow-wrap:anywhere]"
 												title={cat.name}
-												class="flex min-w-0 flex-1 items-center min-h-[44px] text-content underline decoration-border/40"
 											>
-												<span class="line-clamp-2 [overflow-wrap:anywhere]">{cat.name}</span>
-											</a>
-										{:else}
-											<span title={cat.name} class="min-w-0 flex-1 text-content line-clamp-2 [overflow-wrap:anywhere]">
 												{cat.name}
 											</span>
-										{/if}
+										</span>
 										<span class="font-mono tabular-nums text-content-muted shrink-0 max-w-full [overflow-wrap:anywhere]">
 											{formatRupiah(cat.total)} ({pctLabel})
 										</span>
-									</div>
-									<div class="w-full h-2 rounded-full bg-surface-muted overflow-hidden border border-border/30">
-										<div
-											class="h-full rounded-full transition-all duration-300 {expenseBasis ? 'bg-expense' : 'bg-income'}"
-											style={cat.total > 0 ? `width: ${pct}%; min-width: 2px;` : 'width: 0%'}
-										></div>
-									</div>
-								</div>
+									</span>
+									<span class="mt-1.5 block h-2 w-full rounded-full bg-surface-muted overflow-hidden border border-border/30">
+										<span
+											class="block h-full rounded-full transition-all duration-300 {cat.color ? '' : expenseBasis ? 'bg-expense' : 'bg-income'}"
+											style={cat.color ? `${barWidth} background-color: ${cat.color};` : barWidth}
+										></span>
+									</span>
+								{/snippet}
+								{#if cat.categoryId}
+									<a
+										href={txHref({ categoryId: cat.categoryId })}
+										class="block min-h-[44px] no-underline"
+										aria-label="Lihat transaksi kategori {cat.name}"
+									>
+										{@render isiBaris()}
+									</a>
+								{:else}
+									<div class="min-h-[44px]">{@render isiBaris()}</div>
+								{/if}
 							{/each}
 						</div>
 					{/if}
@@ -490,7 +527,7 @@
 				{:else}
 					<div class="relative">
 						<div class="overflow-x-auto" bind:this={walletTableEl} onscroll={readWalletScroll}>
-							<table class="w-full text-left text-xs font-sans">
+							<table class="w-full min-w-[30rem] text-left text-xs font-sans">
 								<thead>
 								<tr class="border-b-2 border-border/20 text-content-muted uppercase tracking-wider">
 									<th class="py-2 pr-2 font-bold">Dompet</th>
@@ -501,25 +538,25 @@
 							</thead>
 							<tbody class="divide-y divide-border/10">
 								{#each wallets as w}
+									{@const transferText = [
+										w.transferIn > 0 ? `transfer masuk ${formatRupiah(w.transferIn)}` : '',
+										w.transferOut > 0 ? `transfer keluar ${formatRupiah(w.transferOut)}` : ''
+									]
+										.filter(Boolean)
+										.join(' · ')}
 									<tr>
 										<td class="py-2 pr-2 align-top">
+											<!-- Nama + baris mutasi dibungkus satu tautan 44px; baris tabel tidak lagi menyisakan ruang kosong. -->
 											<a
 												href={txHref({ walletId: w.walletId, type: '' })}
 												title={w.name}
-												class="inline-flex items-center min-w-0 min-h-[44px] max-w-[140px] sm:max-w-[200px] font-bold text-content underline decoration-border/40"
+												class="block min-w-0 min-h-[44px] max-w-[150px] no-underline sm:max-w-[220px]"
 											>
-												<span class="min-w-0 line-clamp-2 [overflow-wrap:anywhere]">{w.name}</span>
-											</a>
-											{#if w.transferIn > 0 || w.transferOut > 0}
-												<span class="text-[11px] text-content-muted block">
-													{#if w.transferIn > 0}transfer masuk {formatRupiah(w.transferIn)}{/if}
-													{#if w.transferIn > 0 && w.transferOut > 0} · {/if}
-													{#if w.transferOut > 0}keluar {formatRupiah(w.transferOut)}{/if}
+												<span class="line-clamp-2 font-bold text-content underline decoration-border/40 [overflow-wrap:anywhere]">{w.name}</span>
+												<span class="mt-0.5 block text-[11px] text-content-muted">
+													{#if transferText}{transferText} · {/if}<span class="font-semibold {w.netChange >= 0 ? 'text-income' : 'text-expense'}">saldo {w.netChange >= 0 ? '+' : '-'}{formatRupiah(Math.abs(w.netChange))}</span>
 												</span>
-											{/if}
-											<span class="text-[11px] font-semibold {w.netChange >= 0 ? 'text-income' : 'text-expense'} block">
-												saldo {w.netChange >= 0 ? '+' : '-'}{formatRupiah(Math.abs(w.netChange))}
-											</span>
+											</a>
 										</td>
 										<td class="py-2 px-2 text-right font-mono tabular-nums text-income align-top whitespace-nowrap">+{formatRupiah(w.income)}</td>
 										<td class="py-2 px-2 text-right font-mono tabular-nums text-expense align-top whitespace-nowrap">-{formatRupiah(w.expense)}</td>
